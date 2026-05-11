@@ -82,18 +82,6 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
   min-width:180px;
   background:#eaf1e6;
 }
-.reader-page-buttons {
-  width:100%;
-  display:flex;
-  flex-wrap:wrap;
-  gap:8px;
-  justify-content:center;
-}
-.reader-page-buttons .reader-button {
-  min-width:70px;
-  min-height:36px;
-  font-size:.92em;
-}
 .reader-button:hover,
 .reader-button:focus-visible {
   background:#edf3ea;
@@ -111,11 +99,21 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
   font-size:.9em;
   line-height:1.5;
 }
+.page-reader-control {
+  text-align:right;
+  margin:8px 0 4px;
+}
+.page-reader-button {
+  min-width:140px;
+  min-height:36px;
+  font-size:.9em;
+}
 @media print {
   body { background:#fff; }
   .container { width:100%; max-width:none; margin:0; box-shadow:none; border:none; }
   .page-break { page-break-before:always; border-top:none; margin:0 0 36px; }
-  .reader-toolbar { display:none; }
+  .reader-toolbar,
+  .page-reader-control { display:none; }
 }
 @media (max-width:640px) {
   body { line-height:1.95; }
@@ -129,7 +127,6 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
     <button class="reader-button reader-button-primary" type="button" id="readerPlayAll">最初から最後まで再生</button>
     <button class="reader-button" type="button" id="readerPause">一時停止</button>
     <button class="reader-button" type="button" id="readerStop">停止</button>
-    <div class="reader-page-buttons" id="readerPageButtons" aria-label="ページごとの音声再生"></div>
     <div class="reader-status" id="readerStatus" aria-live="polite">音声を選んで再生できます。</div>
   </div>
   <div class="tree-decoration">🌲🌲🌲🌲🌲</div>
@@ -201,7 +198,6 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
   const playAllButton = document.getElementById('readerPlayAll');
   const pauseButton = document.getElementById('readerPause');
   const stopButton = document.getElementById('readerStop');
-  const pageButtonsContainer = document.getElementById('readerPageButtons');
   const status = document.getElementById('readerStatus');
 
   const tracks = Array.from({ length: 24 }, (_, index) => {
@@ -234,6 +230,11 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
     pauseButton.disabled = !isPlaying;
   };
 
+  const getPageHint = (trackIndex) => {
+    const page = pageTracks.find((item) => item.indexes.includes(trackIndex));
+    return page ? page.label.replace('ページ', 'ページ目') : '';
+  };
+
   const playCurrent = () => {
     if (queuePosition >= queue.length) {
       queue = [];
@@ -244,8 +245,13 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
     }
 
     const trackIndex = queue[queuePosition];
+    const pageHint = getPageHint(trackIndex);
     audio.src = tracks[trackIndex];
-    setStatus(`${currentLabel}を再生中です（${queuePosition + 1}/${queue.length}）。`);
+    if (currentLabel === '最初から最後まで') {
+      setStatus(`${currentLabel}を再生中です（${pageHint}あたり）。`);
+    } else {
+      setStatus(`${currentLabel}を再生中です。`);
+    }
     audio.play().catch(() => {
       setPlayingState(false);
       setStatus('音声を再生できませんでした。もう一度ボタンを押してください。');
@@ -302,13 +308,22 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
     playCurrent();
   });
 
-  pageTracks.forEach((page) => {
+  document.querySelectorAll('.page-number').forEach((pageNumber, index) => {
+    const page = pageTracks[index];
+    if (!page) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'page-reader-control';
+
     const button = document.createElement('button');
-    button.className = 'reader-button';
+    button.className = 'reader-button page-reader-button';
     button.type = 'button';
-    button.textContent = page.label;
+    button.textContent = 'このページを再生';
+    button.setAttribute('aria-label', `${page.label}を再生`);
     button.addEventListener('click', () => startQueue(page.indexes, page.label));
-    pageButtonsContainer.appendChild(button);
+
+    wrapper.appendChild(button);
+    pageNumber.insertAdjacentElement('afterend', wrapper);
   });
 
   pauseButton.disabled = true;
