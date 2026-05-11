@@ -78,6 +78,22 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
   line-height:1.2;
   cursor:pointer;
 }
+.reader-button-primary {
+  min-width:180px;
+  background:#eaf1e6;
+}
+.reader-page-buttons {
+  width:100%;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:center;
+}
+.reader-page-buttons .reader-button {
+  min-width:70px;
+  min-height:36px;
+  font-size:.92em;
+}
 .reader-button:hover,
 .reader-button:focus-visible {
   background:#edf3ea;
@@ -109,11 +125,12 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
 </head>
 <body>
 <main class="container">
-  <div class="reader-toolbar" aria-label="本文読み上げ操作">
-    <button class="reader-button" type="button" id="readerPlay">再生</button>
+  <div class="reader-toolbar" aria-label="音声再生操作">
+    <button class="reader-button reader-button-primary" type="button" id="readerPlayAll">最初から最後まで再生</button>
     <button class="reader-button" type="button" id="readerPause">一時停止</button>
     <button class="reader-button" type="button" id="readerStop">停止</button>
-    <div class="reader-status" id="readerStatus" aria-live="polite">本文だけを読み上げます。</div>
+    <div class="reader-page-buttons" id="readerPageButtons" aria-label="ページごとの音声再生"></div>
+    <div class="reader-status" id="readerStatus" aria-live="polite">音声を選んで再生できます。</div>
   </div>
   <div class="tree-decoration">🌲🌲🌲🌲🌲</div>
   <h1>あっ<ruby>結城先生<rt>ゆうきせんせい</rt></ruby></h1>
@@ -181,90 +198,121 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
 </main>
 <script>
 (() => {
-  const playButton = document.getElementById('readerPlay');
+  const playAllButton = document.getElementById('readerPlayAll');
   const pauseButton = document.getElementById('readerPause');
   const stopButton = document.getElementById('readerStop');
+  const pageButtonsContainer = document.getElementById('readerPageButtons');
   const status = document.getElementById('readerStatus');
-  const speech = window.speechSynthesis;
 
-  const getReadableText = () => {
-    const source = document.querySelector('main').cloneNode(true);
-    source.querySelectorAll('.reader-toolbar, .tree-decoration, .credits, .page-number, .map-figure, .author, rt').forEach((node) => node.remove());
-    return source.textContent
-      .replace(/\[[0-9]+\]/g, ' ')
-      .replace(/（ばんのさわ）/g, ' ')
-      .replace(/（※）/g, ' ')
-      .replace(/金剛石/g, 'コンゴウセキ')
-      .replace(/村中/g, 'ムラジュウ')
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim();
-  };
+  const tracks = Array.from({ length: 24 }, (_, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    return `mp3/${number}.mp3`;
+  });
+
+  const pageTracks = [
+    { label: '1ページ', indexes: [0] },
+    { label: '2ページ', indexes: [1, 2, 3, 4, 5] },
+    { label: '3ページ', indexes: [6, 7, 8] },
+    { label: '4ページ', indexes: [9, 10, 11] },
+    { label: '5ページ', indexes: [12, 13, 14, 15] },
+    { label: '6ページ', indexes: [15, 16, 17] },
+    { label: '7ページ', indexes: [18, 19, 20] },
+    { label: '8ページ', indexes: [21, 22, 23] },
+  ];
+
+  const audio = new Audio();
+  let queue = [];
+  let queuePosition = 0;
+  let currentLabel = '';
 
   const setStatus = (message) => {
     status.textContent = message;
   };
 
-  const stopReading = () => {
-    speech.cancel();
-    playButton.disabled = false;
-    pauseButton.disabled = true;
+  const setPlayingState = (isPlaying) => {
+    playAllButton.disabled = isPlaying;
+    pauseButton.disabled = !isPlaying;
+  };
+
+  const playCurrent = () => {
+    if (queuePosition >= queue.length) {
+      queue = [];
+      setPlayingState(false);
+      pauseButton.textContent = '一時停止';
+      setStatus(`${currentLabel}の再生が終わりました。`);
+      return;
+    }
+
+    const trackIndex = queue[queuePosition];
+    audio.src = tracks[trackIndex];
+    setStatus(`${currentLabel}を再生中です（${queuePosition + 1}/${queue.length}）。`);
+    audio.play().catch(() => {
+      setPlayingState(false);
+      setStatus('音声を再生できませんでした。もう一度ボタンを押してください。');
+    });
+  };
+
+  const startQueue = (indexes, label) => {
+    audio.pause();
+    queue = indexes;
+    queuePosition = 0;
+    currentLabel = label;
+    pauseButton.textContent = '一時停止';
+    setPlayingState(true);
+    playCurrent();
+  };
+
+  const stopAudio = () => {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    queue = [];
+    queuePosition = 0;
+    currentLabel = '';
+    pauseButton.textContent = '一時停止';
+    setPlayingState(false);
     setStatus('停止しました。');
   };
 
-  const startReading = () => {
-    if (!('speechSynthesis' in window)) {
-      setStatus('このブラウザは読み上げ機能に対応していません。');
-      return;
-    }
+  playAllButton.addEventListener('click', () => {
+    startQueue(tracks.map((_, index) => index), '最初から最後まで');
+  });
 
-    if (speech.paused) {
-      speech.resume();
-      playButton.disabled = true;
-      pauseButton.disabled = false;
-      setStatus('読み上げを再開しました。');
-      return;
-    }
-
-    speech.cancel();
-    const text = getReadableText();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'ja-JP';
-    utterance.rate = 0.86;
-    utterance.pitch = 1;
-
-    utterance.onstart = () => {
-      playButton.disabled = true;
-      pauseButton.disabled = false;
-      setStatus('本文を読み上げています。');
-    };
-    utterance.onend = () => {
-      playButton.disabled = false;
-      pauseButton.disabled = true;
-      setStatus('読み上げが終わりました。');
-    };
-    utterance.onerror = () => {
-      playButton.disabled = false;
-      pauseButton.disabled = true;
-      setStatus('読み上げを開始できませんでした。');
-    };
-
-    speech.speak(utterance);
-  };
-
-  playButton.addEventListener('click', startReading);
   pauseButton.addEventListener('click', () => {
-    if (!speech.speaking) return;
-    speech.pause();
-    playButton.disabled = false;
-    pauseButton.disabled = true;
+    if (audio.paused) {
+      audio.play().then(() => {
+        pauseButton.textContent = '一時停止';
+        setPlayingState(true);
+        setStatus(`${currentLabel}を再開しました。`);
+      }).catch(() => setStatus('音声を再開できませんでした。'));
+      return;
+    }
+
+    audio.pause();
+    pauseButton.textContent = '再開';
+    playAllButton.disabled = false;
+    pauseButton.disabled = false;
     setStatus('一時停止しました。');
   });
-  stopButton.addEventListener('click', stopReading);
-  window.addEventListener('beforeunload', () => speech.cancel());
+
+  stopButton.addEventListener('click', stopAudio);
+
+  audio.addEventListener('ended', () => {
+    queuePosition += 1;
+    playCurrent();
+  });
+
+  pageTracks.forEach((page) => {
+    const button = document.createElement('button');
+    button.className = 'reader-button';
+    button.type = 'button';
+    button.textContent = page.label;
+    button.addEventListener('click', () => startQueue(page.indexes, page.label));
+    pageButtonsContainer.appendChild(button);
+  });
 
   pauseButton.disabled = true;
+  window.addEventListener('beforeunload', stopAudio);
 })();
 </script>
 </body>
