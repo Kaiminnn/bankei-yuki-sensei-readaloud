@@ -189,9 +189,13 @@ ruby rt { font-size:.46em; color:#6f6251; font-weight:400; }
 
   const getReadableText = () => {
     const source = document.querySelector('main').cloneNode(true);
-    source.querySelectorAll('.reader-toolbar, .tree-decoration, .page-number, .map-figure, rt').forEach((node) => node.remove());
+    source.querySelectorAll('.reader-toolbar, .tree-decoration, .credits, .page-number, .map-figure, .author, rt').forEach((node) => node.remove());
     return source.textContent
       .replace(/\[[0-9]+\]/g, ' ')
+      .replace(/（ばんのさわ）/g, ' ')
+      .replace(/（※）/g, ' ')
+      .replace(/金剛石/g, 'コンゴウセキ')
+      .replace(/村中/g, 'ムラジュウ')
       .replace(/[ \t]+\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
       .replace(/[ \t]{2,}/g, ' ')
