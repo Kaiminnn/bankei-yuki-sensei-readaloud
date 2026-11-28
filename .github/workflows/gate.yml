@@ -1,0 +1,7 @@
+# 関所：中身は Kaiminnn/mac-setup の .github/workflows/gate-shared.yml（共通の検査の唯一の正本）
+# 入れ方・直し方は mac-setup の scripts/install-gate.sh。リポジトリ固有の検査は scripts/ci-check.sh に書く（あれば実行される）
+name: gate
+on: [push, pull_request]
+jobs:
+  gate:
+    uses: Kaiminnn/mac-setup/.github/workflows/gate-shared.yml@main
